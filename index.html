@@ -151,8 +151,47 @@
   }
   #logView.on { display: block; }
 
+  /* ---------- رسالة خطأ واضحة ---------- */
+  #fatal {
+    position: fixed; inset: 0; z-index: 10;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    background: #000;
+    text-align: center;
+  }
+  #fatal[hidden] { display: none; }
+  #fatal.on { display: flex; }
+  .fatal-title {
+    font-size: clamp(22px, 5.2vmin, 30px);
+    color: rgba(255,255,255,0.85);
+    margin: 0 0 16px;
+    line-height: 1.4;
+  }
+  .fatal-line {
+    font-size: clamp(17px, 3.8vmin, 22px);
+    color: rgba(255,255,255,0.6);
+    line-height: 1.7;
+    max-width: 22em;
+    margin: 0 0 30px;
+  }
+  .fatal-actions { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .fatal-actions button {
+    font-family: inherit;
+    font-size: clamp(18px, 4vmin, 22px);
+    min-height: 64px;
+    padding: 0 26px;
+    border-radius: 16px;
+    border: 2px solid rgba(255,255,255,0.28);
+    background: #0d0d0d;
+    color: rgba(255,255,255,0.8);
+  }
+  #fatalRetry { border-color: rgba(150,255,180,0.45); }
+
   /* the camera feed never shows on screen */
-  #video, #gpuCanvas {
+  #keepAwakeVideo, #video, #gpuCanvas {
     position: fixed; width: 2px; height: 2px;
     left: -10px; bottom: -10px;
     opacity: 0; pointer-events: none;
@@ -194,6 +233,18 @@
 
 <video id="video" playsinline muted autoplay></video>
 <canvas id="gpuCanvas"></canvas>
+
+<!-- فيديو صغير صامت بيلف، بديل لقفل الشاشة لما المتصفح مش بيدعمه -->
+<video id="keepAwakeVideo" playsinline muted loop preload="auto" aria-hidden="true"></video>
+
+<div id="fatal" hidden>
+  <p id="fatalTitle" class="fatal-title"></p>
+  <p id="fatalLine" class="fatal-line"></p>
+  <div class="fatal-actions">
+    <button id="fatalRetry" type="button">حاول تاني</button>
+    <button id="fatalBack" type="button">رجوع</button>
+  </div>
+</div>
 
 <!-- ============================================================
      منطق العدّ — دالة نقية، منفصلة تماماً عن الكاميرا.
@@ -415,11 +466,17 @@ const CDN   = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
 const WASM  = CDN + '/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
-const HINT_PRAYER = 'الموبايل مش شايفك — خلي وشك وكتفك قدام الكاميرا';
+const HINT_PRAYER      = 'الموبايل مش شايفك — خلي وشك وكتفك قدام الكاميرا';
+const HINT_PRAYER_LONG = 'لسه مش شايفك — قرّب الموبايل شوية، وخلي فيه نور في الأوضة';
+
+// فيديو أسود صغير (١٦ بايت في الصورة) بيلف في الخلفية. ده بديل قفل الشاشة
+// في المتصفحات اللي مفيهاش Screen Wake Lock، زي سفاري القديم على الآيفون.
+const AWAKE_VIDEO = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAANCbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmx0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHkbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABj21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAU9zdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2Mi4yOC4xMDMgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAe/+EAFWdCwB7ZCWwEQAAAAwBAAAAEA8WLkgEABWjLg8sgAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAFdAAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAgAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAgAAAABAAAANHN0c3oAAAAAAAAAAAAAAAgAAAJ3AAAACgAAAAoAAAAKAAAACgAAAAkAAAAJAAAACQAAABRzdGNvAAAAAAAAAAEAAANyAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2Mi4xMi4xMDMAAAAIZnJlZQAAAsJtZGF0AAACYgYF//9e3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTggc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAANZYiEBDyYoAA0GyddeAAAAAZBmjgIeWAAAAAGQZpUAh5YAAAABkGaYBDywAAAAAZBmoAQ8sAAAAAFQZqgP8sAAAAFQZrAP8sAAAAFQZrgO8s=';
 
 const el = (id) => document.getElementById(id);
 const video = el('video');
 const gpuCanvas = el('gpuCanvas');
+const keepAwakeVideo = el('keepAwakeVideo');
 const screenStart = el('screen-start');
 const screenPray = el('screen-pray');
 const screenDone = el('screen-done');
@@ -443,8 +500,9 @@ let landmarker = null, loading = null, delegate = null;
 let stream = null, counter = null, running = false, rafId = 0;
 let lastVideoTime = -1, lastSeenAt = 0, loopStartedAt = 0, hintShown = false;
 let trackingSince = 0, lastValidAt = 0;
-let wakeLock = null, appLog = [], hintTimer = 0;
+let wakeLock = null, awakeMode = 'none', appLog = [], hintTimer = 0;
 let consecutiveErrors = 0, rebuilding = false;
+let retryAction = null;
 
 function logEvent(type, extra) {
   appLog.push(Object.assign({ t: Math.round(performance.now()), type }, extra || {}));
@@ -456,6 +514,84 @@ function show(screen) {
 
 function setStatus(text) {
   statusEl.textContent = text || '';
+}
+
+/* ---------- رسالة خطأ واضحة بدل شاشة سودة ---------- */
+
+function showFatal(title, line, retry) {
+  el('fatalTitle').textContent = title;
+  el('fatalLine').textContent = line;
+  retryAction = retry || null;
+  el('fatalRetry').style.display = retryAction ? '' : 'none';
+  const box = el('fatal');
+  box.hidden = false;
+  box.classList.add('on');
+  logEvent('fatal', { title });
+}
+
+function hideFatal() {
+  const box = el('fatal');
+  box.hidden = true;
+  box.classList.remove('on');
+}
+
+el('fatalRetry').addEventListener('click', () => {
+  const fn = retryAction;
+  hideFatal();
+  if (typeof fn === 'function') fn();
+});
+
+el('fatalBack').addEventListener('click', () => {
+  hideFatal();
+  stopCamera();
+  show(screenStart);
+});
+
+/* ---------- قفل الشاشة ---------- */
+
+function startFallbackVideo() {
+  try {
+    if (!keepAwakeVideo.src) keepAwakeVideo.src = AWAKE_VIDEO;
+    const p = keepAwakeVideo.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch((e) => logEvent('awake-video-blocked', { message: String(e && e.name || e) }));
+    }
+  } catch (e) {
+    logEvent('awake-video-failed', { message: String(e && e.name || e) });
+  }
+}
+
+function stopFallbackVideo() {
+  try { keepAwakeVideo.pause(); } catch (e) {}
+}
+
+// ١) Screen Wake Lock لو موجود (كروم على أندرويد، وسفاري من iOS 16.4)
+// ٢) وإلا فيديو صامت بيلف في الخلفية، وبيفضل شغال طول الصلاة
+async function keepAwake() {
+  if ('wakeLock' in navigator) {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      awakeMode = 'wake-lock';
+      wakeLock.addEventListener('release', () => {
+        wakeLock = null;
+        if (running) setTimeout(() => { if (running && !wakeLock) keepAwake(); }, 1500);
+      });
+      stopFallbackVideo();
+      logEvent('awake', { mode: 'wake-lock' });
+      return;
+    } catch (e) {
+      logEvent('wakelock-refused', { message: String(e && e.name || e) });
+    }
+  }
+  startFallbackVideo();
+  awakeMode = 'video';
+  logEvent('awake', { mode: 'video' });
+}
+
+function releaseAwake() {
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  stopFallbackVideo();
+  awakeMode = 'none';
 }
 
 /* ---------- الموديل ---------- */
@@ -553,7 +689,7 @@ async function recoverToCpu() {
     logEvent('cpu-recovery');
   } catch (e) {
     logEvent('recovery-failed', { message: String(e && e.message || e) });
-    setStatus('في مشكلة في الكاميرا — اقفل الصفحة وافتحها تاني');
+    setStatus(HINT_PRAYER_LONG);
   } finally {
     rebuilding = false;
   }
@@ -572,7 +708,7 @@ function stopCamera() {
     stream = null;
   }
   video.srcObject = null;
-  if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  releaseAwake();
 }
 
 async function startCamera() {
@@ -593,17 +729,10 @@ async function startCamera() {
   logEvent('camera-ready');
 }
 
-async function keepAwake() {
-  try {
-    if ('wakeLock' in navigator && !wakeLock) {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
-    }
-  } catch (e) { /* مش مشكلة */ }
-}
-
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && running) keepAwake();
+  if (document.visibilityState !== 'visible' || !running) return;
+  if (!wakeLock) keepAwake();
+  if (video.paused) video.play().catch(() => {});
 });
 
 /* ---------- صورة الكاميرا الخفيفة + علامة الراس والكتفين ---------- */
@@ -693,14 +822,13 @@ function render(snap) {
 // بتتنفذ كل ثانية ونص، مش جوّه حلقة الكاميرا، عشان لو الكاميرا بتغلط
 // تفضل شغالة ويقدر يقول له إنه مش شايفه.
 function checkSeen() {
-  if (!running || hintShown) return;
+  if (!running) return;
   const since = lastSeenAt || loopStartedAt;
   if (!since) return;
-  if (performance.now() - since > 6000) {
-    hintShown = true;
-    setStatus(HINT_PRAYER);
-    logEvent('pose-lost');
-  }
+  const elapsed = performance.now() - since;
+  if (elapsed < 6000) return;
+  if (!hintShown) { hintShown = true; logEvent('pose-lost'); }
+  setStatus(elapsed > 25000 ? HINT_PRAYER_LONG : HINT_PRAYER);
 }
 
 function loop() {
@@ -754,7 +882,8 @@ function loop() {
 
 function formatLog(snap) {
   const rows = [];
-  rows.push('summary: rakah=' + snap.rakah + ' sujuds=' + snap.sujuds + ' total=' + snap.total + ' delegate=' + delegate);
+  rows.push('summary: rakah=' + snap.rakah + ' sujuds=' + snap.sujuds + ' total=' + snap.total +
+            ' delegate=' + delegate + ' awake=' + awakeMode);
   counter.log().forEach((e) => rows.push(e.t + 'ms ' + e.type + ' r=' + e.rakah + ' s=' + e.sujuds));
   appLog.forEach((e) => rows.push(e.t + 'ms app:' + e.type + (e.message ? ' ' + e.message : '')));
   return rows.join('\n');
@@ -771,6 +900,31 @@ function finish(snap) {
 }
 
 /* ---------- بدء الصلاة ---------- */
+
+function explainFailure(e) {
+  const msg = String(e && e.message || e);
+  if (msg === 'INSECURE') {
+    return ['الكاميرا مش مسموح بيها هنا',
+            'لازم تفتح الصفحة من لينك بيبدأ بـ https، مش من ملف على الموبايل.'];
+  }
+  if (msg === 'NO-WASM') {
+    return ['المتصفح ده قديم',
+            'المتصفح مش بيدعم WebAssembly. على الآيفون لازم iOS 16.4 أو أحدث، وعلى أندرويد كروم حديث.'];
+  }
+  if (msg.indexOf('MODEL:') === 0) {
+    return ['الموديل مش بيتحمّل',
+            'اتأكد إن فيه نت، وبعدين حاول تاني. لو المشكلة فضلت، المتصفح قديم: لازم iOS 16.4 أو أحدث.'];
+  }
+  if (/NotAllowed|Permission|denied/i.test(msg)) {
+    return ['المتصفح رفض الكاميرا',
+            'دوس على علامة القفل في شريط العنوان، اسمح بالكاميرا، وبعدين حاول تاني.'];
+  }
+  if (/NotFound|Devices|Requested device|Overconstrained/i.test(msg)) {
+    return ['مفيش كاميرا متاحة',
+            'اتأكد إن الكاميرا مش مفتوحة في تطبيق تاني، وبعدين حاول تاني.'];
+  }
+  return ['حصلت مشكلة في التشغيل', 'حاول تاني. لو المشكلة فضلت، اقفل الصفحة وافتحها من جديد.'];
+}
 
 async function startPrayer(total) {
   counter = RakahCore.createCounter({ total });
@@ -791,7 +945,12 @@ async function startPrayer(total) {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
   try {
-    await ensureLandmarker();
+    if (typeof WebAssembly === 'undefined') throw new Error('NO-WASM');
+    try {
+      await ensureLandmarker();
+    } catch (e) {
+      throw new Error('MODEL: ' + String(e && e.message || e));
+    }
     setStatus('بيفتح الكاميرا…');
     await startCamera();
     setStatus('');
@@ -799,22 +958,14 @@ async function startPrayer(total) {
     running = true;
     loopStartedAt = performance.now();
     hintTimer = setInterval(checkSeen, 1500);
-    logEvent('start', { total, delegate });
+    logEvent('start', { total, delegate, awake: awakeMode });
     loop();
   } catch (e) {
-    const msg = String(e && e.message || e);
-    logEvent('start-failed', { message: msg });
+    logEvent('start-failed', { message: String(e && e.message || e) });
     stopCamera();
     show(screenStart);
-    if (msg === 'INSECURE') {
-      alert('الكاميرا مش مسموح بيها غير على localhost أو HTTPS.\n\nشغّل الملف على اللابتوب بأمر: python3 -m http.server 8000 وبعدين افتح http://localhost:8000');
-    } else if (/NotAllowed|Permission|denied/i.test(msg)) {
-      alert('لازم تسمح للمتصفح بالكاميرا، وبعدين تدوس الرقم تاني.');
-    } else if (/NotFound|Devices|Requested device/i.test(msg)) {
-      alert('مفيش كاميرا متاحة على الجهاز ده.');
-    } else {
-      alert('حصلت مشكلة في التشغيل: ' + msg);
-    }
+    const [title, line] = explainFailure(e);
+    showFatal(title, line, () => startPrayer(total));
   }
 }
 
@@ -822,6 +973,8 @@ async function startPrayer(total) {
 
 document.querySelectorAll('.choice').forEach((btn) => {
   btn.addEventListener('click', () => {
+    // لازم يبدأ من ضغطة الإصبع، عشان سفاري يسمح للفيديو يشتغل
+    startFallbackVideo();
     startPrayer(parseInt(btn.dataset.total, 10));
   });
 });
