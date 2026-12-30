@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>عدّاد الركعات</title>
+<style>
+  :root {
+    --ink: rgba(255,255,255,0.62);      /* dim white, readable in a dark room */
+    --ink-strong: rgba(255,255,255,0.80);
+    --ink-faint: rgba(255,255,255,0.30);
+    --bg: #000;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: "SF Arabic", "Geeza Pro", "Segoe UI", Tahoma, "Noto Naskh Arabic", "Arial", sans-serif;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+  #app { position: fixed; inset: 0; display: block; }
+
+  .screen {
+    position: absolute; inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+    text-align: center;
+  }
+  .screen.on { display: flex; }
+
+  /* ---------- start ---------- */
+  h1 {
+    font-size: clamp(28px, 7vmin, 44px);
+    font-weight: 500;
+    color: var(--ink-strong);
+    margin: 0 0 18px;
+    letter-spacing: 0;
+  }
+  .hint {
+    font-size: clamp(17px, 3.6vmin, 22px);
+    line-height: 1.7;
+    max-width: 26em;
+    margin: 0 0 6px;
+    color: var(--ink);
+  }
+  .hint.small { font-size: clamp(15px, 3vmin, 18px); color: var(--ink-faint); margin-top: 4px; }
+  .q {
+    font-size: clamp(20px, 4.4vmin, 28px);
+    color: var(--ink-strong);
+    margin: 34px 0 18px;
+  }
+  .choices { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .choice {
+    width: clamp(88px, 26vmin, 132px);
+    height: clamp(88px, 26vmin, 132px);
+    border-radius: 22px;
+    border: 2px solid rgba(255,255,255,0.22);
+    background: #0b0b0b;
+    color: var(--ink-strong);
+    font-family: inherit;
+    font-size: clamp(40px, 12vmin, 64px);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .choice:active { background: #161616; border-color: rgba(255,255,255,0.45); }
+
+  /* ---------- praying ---------- */
+  #screen-pray { justify-content: center; padding: 0; }
+  .preview, .marker {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .preview { opacity: 0.30; }   /* ربع سطوع تقريباً */
+  /* تعتيم خفيف في نص الشاشة بس، عشان الرقم يبان من غير ما يغطي الصورة */
+  .veil {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse 70% 45% at 50% 45%,
+      rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.34) 55%, rgba(0,0,0,0) 100%);
+  }
+  #count, #of, #status { position: relative; z-index: 2; }
+  #screen-pray { justify-content: center; }
+  #count {
+    font-size: min(52vh, 46vw);
+    line-height: 0.95;
+    font-weight: 400;
+    color: rgba(255,255,255,0.72);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 30px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.9);
+  }
+  #of {
+    font-size: min(9vh, 11vw);
+    color: rgba(255,255,255,0.52);
+    margin-top: 2vh;
+    text-shadow: 0 0 18px rgba(0,0,0,0.95);
+  }
+  #status {
+    position: absolute;
+    bottom: max(28px, env(safe-area-inset-bottom));
+    left: 0; right: 0;
+    font-size: clamp(15px, 3vmin, 19px);
+    color: rgba(255,255,255,0.5);
+    padding: 0 24px;
+    min-height: 1.4em;
+    text-shadow: 0 0 16px rgba(0,0,0,0.95);
+  }
+
+  /* ---------- done ---------- */
+  #doneText {
+    font-size: min(11vh, 9vw);
+    color: var(--ink-strong);
+    line-height: 1.35;
+    margin-bottom: 40px;
+  }
+  .ghost {
+    font-family: inherit;
+    font-size: clamp(17px, 3.4vmin, 21px);
+    color: var(--ink);
+    background: transparent;
+    border: 2px solid rgba(255,255,255,0.20);
+    border-radius: 16px;
+    padding: 18px 30px;
+    min-height: 60px;
+    cursor: pointer;
+  }
+  .ghost:active { background: #141414; }
+  #logBtn {
+    position: absolute;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%);
+    border: 0; background: transparent; color: rgba(255,255,255,0.18);
+    font-family: inherit; font-size: 13px; padding: 10px 14px;
+  }
+  #logView {
+    position: absolute; inset: auto 0 0 0;
+    max-height: 55vh; overflow: auto;
+    margin: 0; padding: 16px;
+    background: #050505; color: var(--ink);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.6;
+    text-align: left; direction: ltr;
+    white-space: pre-wrap; word-break: break-all;
+    display: none;
+  }
+  #logView.on { display: block; }
+
+  /* the camera feed never shows on screen */
+  #video, #gpuCanvas {
+    position: fixed; width: 2px; height: 2px;
+    left: -10px; bottom: -10px;
+    opacity: 0; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<main id="app">
+
+  <section id="screen-start" class="screen on">
+    <h1>عدّاد الركعات</h1>
+    <p class="hint">الموبايل في أول السجادة، مسند ومايل لفوق شوية، والكاميرا في وشك.</p>
+    <p class="hint small">خلي رأسه وكتافه قدام الكاميرا.</p>
+    <p class="q">كام ركعة؟</p>
+    <div class="choices">
+      <button class="choice" type="button" data-total="2">٢</button>
+      <button class="choice" type="button" data-total="3">٣</button>
+      <button class="choice" type="button" data-total="4">٤</button>
+    </div>
+  </section>
+
+  <section id="screen-pray" class="screen">
+    <canvas id="previewCanvas" class="preview"></canvas>
+    <canvas id="markerCanvas" class="marker"></canvas>
+    <div class="veil"></div>
+    <div id="count">١</div>
+    <div id="of">من ٤</div>
+    <div id="status"></div>
+  </section>
+
+  <section id="screen-done" class="screen">
+    <div id="doneText">صليت ٤ ركعات</div>
+    <button id="again" class="ghost" type="button">ابدأ من جديد</button>
+    <button id="logBtn" type="button">السجل</button>
+    <pre id="logView"></pre>
+  </section>
+
+</main>
+
+<video id="video" playsinline muted autoplay></video>
+<canvas id="gpuCanvas"></canvas>
+
+<!-- ============================================================
+     منطق العدّ — دالة نقية، منفصلة تماماً عن الكاميرا.
+     تُختبر من غير كاميرا (test/counter.test.mjs).
+     ============================================================ -->
+<script id="rakah-core">
+(function (root) {
+  'use strict';
+
+  // عتبات قابلة للضبط. كل القياسات نسبية، مفيش ولا رقم بالمتر.
+  var DEFAULTS = {
+    enterDrop: 0.15,      // الرأس لازم ينزل تحت خط الكتفين بمقدار ده (بالنسبة لعرض الكتفين)
+    exitDrop: -0.05,      // ولما يرجع فوق خط الكتفين، السجدة بتخلص
+    enterSizeRatio: 1.10, // والجسم لازم يبقى قرب من الكاميرا بنسبة ده عن وضع القيام
+    strongDrop: 0.60,     // نزول واضح جداً: يكفي لوحده لو مفيش قياس قيام مرجعي
+    enterHoldMs: 250,     // لازم الوضع يثبت شوية قبل ما نعتبره سجود
+    exitHoldMs: 400,      // ولازم القيام يثبت شوية قبل ما نعتبر السجدة خلصت
+    minSujudMs: 500,      // أقصر سجدة معقولة
+    cueAlpha: 0.35,       // تنعيم قراءات الكاميرا
+    baselineDownAlpha: 0.35, // قياس القيام بينزل بسرعة لما الكادر يبعد
+    baselineUpAlpha: 0.01    // وبيرتفع بهدوء جداً، عشان ما يتلخبطش من حركة عابرة
+  };
+
+  function mergeConfig(cfg) {
+    var out = {}, k;
+    for (k in DEFAULTS) if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) out[k] = DEFAULTS[k];
+    if (cfg) for (k in cfg) if (Object.prototype.hasOwnProperty.call(cfg, k) && typeof cfg[k] === 'number') out[k] = cfg[k];
+    return out;
+  }
+
+  // ---- قراءة الإشارتين من نقاط الجسم (MediaPipe pose landmarks) ----
+  // 0 الجداد (nose) · 2 و5 العينين · 7 و8 الودان · 11 و12 الكتفين
+  function extractCues(landmarks, aspect) {
+    var A = (typeof aspect === 'number' && aspect > 0) ? aspect : 1;
+    if (!landmarks || landmarks.length < 33) return { valid: false, reason: 'no-landmarks' };
+
+    function pt(i) {
+      var l = landmarks[i];
+      if (!l || typeof l.x !== 'number' || typeof l.y !== 'number') return null;
+      return {
+        x: l.x * A,
+        y: l.y,
+        v: (typeof l.visibility === 'number') ? l.visibility : 1
+      };
+    }
+
+    var ls = pt(11), rs = pt(12);
+    if (!ls || !rs) return { valid: false, reason: 'no-shoulders' };
+    if (Math.min(ls.v, rs.v) < 0.25) return { valid: false, reason: 'shoulders-hidden' };
+
+    var bodyScale = Math.hypot(ls.x - rs.x, ls.y - rs.y);
+    if (!(bodyScale > 0.02)) return { valid: false, reason: 'shoulders-too-small' };
+
+    var shoulderY = (ls.y + rs.y) / 2;
+
+    var nose = pt(0), lEar = pt(7), rEar = pt(8), lEye = pt(2), rEye = pt(5);
+    var head = null, headSource = 'none';
+    if (nose && nose.v >= 0.30) { head = { x: nose.x, y: nose.y }; headSource = 'nose'; }
+    else if (lEar && rEar && Math.min(lEar.v, rEar.v) >= 0.20) {
+      head = { x: (lEar.x + rEar.x) / 2, y: (lEar.y + rEar.y) / 2 }; headSource = 'ears';
+    } else if (lEye && rEye && Math.min(lEye.v, rEye.v) >= 0.20) {
+      head = { x: (lEye.x + rEye.x) / 2, y: (lEye.y + rEye.y) / 2 }; headSource = 'eyes';
+    }
+    if (!head) return { valid: false, reason: 'head-hidden' };
+
+    return {
+      valid: true,
+      // موجب = الرأس تحت خط الكتفين (سجود). سالب = الرأس فوقهم (قيام/جلوس).
+      dropUnits: (head.y - shoulderY) / bodyScale,
+      // عرض الكتفين في الكادر: بيكبر لما يقرب من الموبايل.
+      bodyScale: bodyScale,
+      headSource: headSource
+    };
+  }
+
+  function createCounter(options) {
+    options = options || {};
+    var total = Math.max(1, Math.floor(options.total || 1));
+    var cfg = mergeConfig(options.config);
+
+    var state = 'UP';           // UP | DOWN | DONE
+    var rakah = 0;              // ركعات كاملة
+    var sujuds = 0;             // إجمالي السجدات
+    var sujudInRakah = 0;       // السجدات في الركعة الحالية
+    var baseline = null;        // عرض الكتفين في وضع القيام
+    var smoothDrop = null, smoothScale = null;
+    var downSince = null;
+    var enterAccum = 0, exitAccum = 0;
+    var lastT = null;
+    var done = false;
+    var log = [];
+
+    function snapshot() {
+      return {
+        rakah: rakah, sujuds: sujuds, sujudInRakah: sujudInRakah,
+        total: total, done: done, state: state, baseline: baseline
+      };
+    }
+
+    function note(t, type, extra) {
+      var e = { t: Math.round(t), type: type, rakah: rakah, sujuds: sujuds };
+      if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) e[k] = extra[k];
+      log.push(e);
+    }
+
+    function completeSujud(t) {
+      sujuds += 1;
+      sujudInRakah += 1;
+      var newRakah = false;
+      if (sujudInRakah >= 2) { rakah += 1; sujudInRakah = 0; newRakah = true; }
+      if (rakah >= total) {
+        rakah = total;
+        done = true;
+        state = 'DONE';
+        note(t, 'done');
+      } else {
+        state = 'UP';
+        note(t, 'sujud', { newRakah: newRakah });
+      }
+      enterAccum = 0;
+      exitAccum = 0;
+      downSince = null;
+    }
+
+    function update(cue, t) {
+      if (done) return snapshot();
+
+      var dt = (lastT === null) ? 0 : Math.max(0, Math.min(500, t - lastT));
+      lastT = t;
+
+      if (!cue || !cue.valid) {
+        // الكاميرا مش شايفة الجسم: أوقف العدّادات، ما نكملش ولا نلغي حاجة.
+        enterAccum = 0;
+        exitAccum = 0;
+        return snapshot();
+      }
+
+      // تنعيم بسيط
+      smoothDrop = (smoothDrop === null) ? cue.dropUnits : (smoothDrop + cfg.cueAlpha * (cue.dropUnits - smoothDrop));
+      smoothScale = (smoothScale === null) ? cue.bodyScale : (smoothScale + cfg.cueAlpha * (cue.bodyScale - smoothScale));
+
+      var drop = smoothDrop;
+      var scale = smoothScale;
+
+      // قياس وضع القيام: بنتعلمه وهو واقف بس (الرأس فوق خط الكتفين).
+      // بياخد أصغر مقاس شافه، عشان أقرب وضع للكاميرا ما يفسدش المرجع.
+      if (drop < -0.03 && scale > 0.02) {
+        if (baseline === null) baseline = scale;
+        else if (scale < baseline) baseline = baseline + cfg.baselineDownAlpha * (scale - baseline);
+        else baseline = baseline + cfg.baselineUpAlpha * (scale - baseline);
+      }
+
+      if (state === 'UP') {
+        var nearEnough;
+        if (baseline === null) nearEnough = (drop > cfg.strongDrop);
+        else nearEnough = (scale >= baseline * cfg.enterSizeRatio) || (drop > cfg.strongDrop);
+
+        if (drop > cfg.enterDrop && nearEnough) {
+          enterAccum += dt;
+          if (enterAccum >= cfg.enterHoldMs) {
+            state = 'DOWN';
+            downSince = t;
+            exitAccum = 0;
+            note(t, 'down', { drop: Math.round(drop * 100) / 100 });
+          }
+        } else {
+          enterAccum = 0;
+        }
+        return snapshot();
+      }
+
+      if (state === 'DOWN') {
+        var risen = (drop < cfg.exitDrop);
+        if (risen) {
+          exitAccum += dt;
+          if (exitAccum >= cfg.exitHoldMs) {
+            var heldFor = t - downSince;
+            if (heldFor >= cfg.minSujudMs) {
+              completeSujud(t);
+            } else {
+              // نزلة سريعة جداً: مش سجدة
+              state = 'UP';
+              enterAccum = 0;
+              exitAccum = 0;
+              downSince = null;
+              note(t, 'rejected-short', { heldMs: Math.round(heldFor) });
+            }
+          }
+        } else {
+          exitAccum = 0;
+        }
+        return snapshot();
+      }
+
+      return snapshot();
+    }
+
+    return {
+      update: update,
+      snapshot: snapshot,
+      log: function () { return log.slice(); },
+      config: cfg
+    };
+  }
+
+  root.RakahCore = {
+    DEFAULTS: DEFAULTS,
+    extractCues: extractCues,
+    createCounter: createCounter
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+
+<!-- ============================================================
+     الكاميرا + MediaPipe — كل ده منفصل عن منطق العدّ
+     ============================================================ -->
+<script type="module">
+const CDN   = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const WASM  = CDN + '/wasm';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+const HINT_PRAYER = 'الموبايل مش شايفك — خلي وشك وكتفك قدام الكاميرا';
+
+const el = (id) => document.getElementById(id);
+const video = el('video');
+const gpuCanvas = el('gpuCanvas');
+const screenStart = el('screen-start');
+const screenPray = el('screen-pray');
+const screenDone = el('screen-done');
+const previewCanvas = el('previewCanvas');
+const markerCanvas = el('markerCanvas');
+const countEl = el('count');
+const ofEl = el('of');
+const statusEl = el('status');
+const doneText = el('doneText');
+const logView = el('logView');
+
+const AR = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+const ar = (n) => String(n).split('').map((d) => AR[+d] ?? d).join('');
+
+// علامة الراس والكتفين بتظهر أول ما يلاقيه، وبتختفي بعد شوية
+const MARKER_MS = 4000;
+const MARKER_FADE_MS = 1200;
+
+let modRef = null, filesetRef = null;
+let landmarker = null, loading = null, delegate = null;
+let stream = null, counter = null, running = false, rafId = 0;
+let lastVideoTime = -1, lastSeenAt = 0, loopStartedAt = 0, hintShown = false;
+let trackingSince = 0, lastValidAt = 0;
+let wakeLock = null, appLog = [], hintTimer = 0;
+let consecutiveErrors = 0, rebuilding = false;
+
+function logEvent(type, extra) {
+  appLog.push(Object.assign({ t: Math.round(performance.now()), type }, extra || {}));
+}
+
+function show(screen) {
+  [screenStart, screenPray, screenDone].forEach((s) => s.classList.toggle('on', s === screen));
+}
+
+function setStatus(text) {
+  statusEl.textContent = text || '';
+}
+
+/* ---------- الموديل ---------- */
+
+async function getVision() {
+  if (!modRef) modRef = await import(CDN + '/vision_bundle.mjs');
+  if (!filesetRef) filesetRef = await modRef.FilesetResolver.forVisionTasks(WASM);
+  return { mod: modRef, fileset: filesetRef };
+}
+
+async function makeLandmarker(kind) {
+  const { mod, fileset } = await getVision();
+  const base = {
+    runningMode: 'VIDEO',
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5
+  };
+  const opts = (kind === 'GPU')
+    ? Object.assign({}, base, {
+        baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
+        canvas: gpuCanvas
+      })
+    : Object.assign({}, base, {
+        baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }
+      });
+
+  const lm = await mod.PoseLandmarker.createFromOptions(fileset, opts);
+
+  // تسخين: عدّ حقيقي على إطار صغير. بعض الأجهزة بتقبل الـ GPU وبعدين
+  // بتفشل أول ما تبدأ تشتغل، فبنكتشفها هنا مش في نص الصلاة.
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#333333';
+    ctx.fillRect(0, 0, 64, 64);
+    lm.detectForVideo(c, performance.now());
+  } catch (e) {
+    try { lm.close(); } catch (_) {}
+    throw e;
+  }
+  return lm;
+}
+
+// فحص رخيص قبل ما نجرب الـ GPU: لو الجهاز مش فيه WebGL أصلاً
+// منحاولش، لأن المحاولة ممكن تعلّق الصفحة بدل ما تفشل بسرعة.
+function hasWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch (e) {
+    return false;
+  }
+}
+
+async function ensureLandmarker() {
+  if (landmarker) return landmarker;
+  if (loading) return loading;
+
+  loading = (async () => {
+    try {
+      if (!hasWebGL()) throw new Error('no-webgl');
+      landmarker = await makeLandmarker('GPU');
+      delegate = 'GPU';
+    } catch (gpuErr) {
+      landmarker = await makeLandmarker('CPU');
+      delegate = 'CPU';
+      logEvent('cpu-fallback', { message: String(gpuErr && gpuErr.message || gpuErr) });
+    }
+    logEvent('model-ready', { delegate });
+    return landmarker;
+  })();
+
+  try {
+    return await loading;
+  } catch (e) {
+    loading = null;
+    landmarker = null;
+    throw e;
+  }
+}
+
+async function recoverToCpu() {
+  if (rebuilding) return;
+  rebuilding = true;
+  try {
+    if (landmarker) { try { landmarker.close(); } catch (_) {} }
+    landmarker = null;
+    loading = null;
+    landmarker = await makeLandmarker('CPU');
+    delegate = 'CPU';
+    consecutiveErrors = 0;
+    logEvent('cpu-recovery');
+  } catch (e) {
+    logEvent('recovery-failed', { message: String(e && e.message || e) });
+    setStatus('في مشكلة في الكاميرا — اقفل الصفحة وافتحها تاني');
+  } finally {
+    rebuilding = false;
+  }
+}
+
+/* ---------- الكاميرا ---------- */
+
+function stopCamera() {
+  running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+  if (hintTimer) clearInterval(hintTimer);
+  hintTimer = 0;
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+  }
+  video.srcObject = null;
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+}
+
+async function startCamera() {
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error('INSECURE');
+  }
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+  });
+  video.srcObject = stream;
+  await video.play();
+  await new Promise((resolve) => {
+    if (video.readyState >= 2) return resolve();
+    video.onloadeddata = () => resolve();
+    setTimeout(resolve, 4000);
+  });
+  logEvent('camera-ready');
+}
+
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { /* مش مشكلة */ }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && running) keepAwake();
+});
+
+/* ---------- صورة الكاميرا الخفيفة + علامة الراس والكتفين ---------- */
+
+const HEAD_AND_SHOULDERS = [0, 2, 5, 7, 8, 11, 12];
+
+function canvasBox(c) {
+  const rect = c.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(2, Math.round(rect.width * dpr));
+  const H = Math.max(2, Math.round(rect.height * dpr));
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  return { W, H };
+}
+
+function drawPreview() {
+  const ctx = previewCanvas.getContext('2d');
+  if (!ctx) return;
+  const { W, H } = canvasBox(previewCanvas);
+  const vw = video.videoWidth || 640;
+  const vh = video.videoHeight || 480;
+
+  // الصورة بتغطي الشاشة كلها من غير تشويه، ومعكوسة زي المراية
+  const scale = Math.max(W / vw, H / vh);
+  const dw = vw * scale, dh = vh * scale;
+  const dx = (W - dw) / 2, dy = (H - dh) / 2;
+
+  ctx.save();
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+function drawMarker(lm, now) {
+  const ctx = markerCanvas.getContext('2d');
+  if (!ctx) return;
+  const { W, H } = canvasBox(markerCanvas);
+  ctx.clearRect(0, 0, W, H);
+  if (!lm || !trackingSince) return;
+
+  const age = now - trackingSince;
+  if (age >= MARKER_MS) return;
+  const alpha = (age > MARKER_MS - MARKER_FADE_MS)
+    ? (MARKER_MS - age) / MARKER_FADE_MS
+    : 1;
+
+  let minX = 1, minY = 1, maxX = 0, maxY = 0, found = 0;
+  for (const i of HEAD_AND_SHOULDERS) {
+    const p = lm[i];
+    if (!p || typeof p.x !== 'number' || (p.visibility ?? 1) < 0.2) continue;
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    found++;
+  }
+  if (found < 3) return;
+
+  const padX = Math.max(0.03, (maxX - minX) * 0.12);
+  const padY = Math.max(0.03, (maxY - minY) * 0.12);
+  // معكوس أفقي زي الصورة
+  const x0 = Math.max(0, Math.min(W, (1 - maxX - padX) * W));
+  const x1 = Math.max(0, Math.min(W, (1 - minX + padX) * W));
+  const y0 = Math.max(0, Math.min(H, (minY - padY) * H));
+  const y1 = Math.max(0, Math.min(H, (maxY + padY) * H));
+
+  const arm = Math.min((x1 - x0) * 0.28, (y1 - y0) * 0.28);
+  ctx.globalAlpha = alpha * 0.85;
+  ctx.strokeStyle = 'rgba(160,255,190,1)';
+  ctx.lineWidth = Math.max(3, Math.round(W / 150));
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
+  ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
+  ctx.moveTo(x0, y1 - arm); ctx.lineTo(x0, y1); ctx.lineTo(x0 + arm, y1);
+  ctx.moveTo(x1 - arm, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - arm);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- الحلقة ---------- */
+
+function render(snap) {
+  const shown = snap.done ? snap.total : Math.min(snap.rakah + 1, snap.total);
+  countEl.textContent = ar(shown);
+}
+
+// بتتنفذ كل ثانية ونص، مش جوّه حلقة الكاميرا، عشان لو الكاميرا بتغلط
+// تفضل شغالة ويقدر يقول له إنه مش شايفه.
+function checkSeen() {
+  if (!running || hintShown) return;
+  const since = lastSeenAt || loopStartedAt;
+  if (!since) return;
+  if (performance.now() - since > 6000) {
+    hintShown = true;
+    setStatus(HINT_PRAYER);
+    logEvent('pose-lost');
+  }
+}
+
+function loop() {
+  if (!running) return;
+  rafId = requestAnimationFrame(loop);
+  if (video.readyState < 2) return;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+
+  const now = performance.now();
+  let cue = { valid: false };
+  let lm = null;
+
+  if (landmarker) {
+    let result = null;
+    try {
+      result = landmarker.detectForVideo(video, now);
+    } catch (e) {
+      consecutiveErrors += 1;
+      logEvent('detect-error', { message: String(e && e.message || e) });
+      if (consecutiveErrors >= 8) recoverToCpu();
+    }
+    if (result) {
+      consecutiveErrors = 0;
+      lm = (result.landmarks && result.landmarks[0]) || null;
+      if (lm && lm.length >= 33) {
+        const aspect = (video.videoWidth || 4) / (video.videoHeight || 3);
+        cue = RakahCore.extractCues(lm, aspect);
+      }
+    }
+  }
+
+  if (cue.valid) {
+    if (!lastValidAt) trackingSince = now;
+    lastValidAt = now;
+    lastSeenAt = now;
+    if (hintShown) { hintShown = false; setStatus(''); }
+  } else if (lastValidAt && now - lastValidAt > 1000) {
+    lastValidAt = 0;
+    trackingSince = 0;
+  }
+
+  drawPreview();
+  drawMarker(lm, now);
+
+  const snap = counter.update(cue, now);
+  render(snap);
+
+  if (snap.done) finish(snap);
+}
+
+function formatLog(snap) {
+  const rows = [];
+  rows.push('summary: rakah=' + snap.rakah + ' sujuds=' + snap.sujuds + ' total=' + snap.total + ' delegate=' + delegate);
+  counter.log().forEach((e) => rows.push(e.t + 'ms ' + e.type + ' r=' + e.rakah + ' s=' + e.sujuds));
+  appLog.forEach((e) => rows.push(e.t + 'ms app:' + e.type + (e.message ? ' ' + e.message : '')));
+  return rows.join('\n');
+}
+
+function finish(snap) {
+  stopCamera();
+  doneText.textContent = (snap.total === 2)
+    ? 'صليت ركعتين'
+    : 'صليت ' + ar(snap.total) + ' ركعات';
+  logView.textContent = formatLog(snap);
+  show(screenDone);
+  logEvent('finished');
+}
+
+/* ---------- بدء الصلاة ---------- */
+
+async function startPrayer(total) {
+  counter = RakahCore.createCounter({ total });
+  appLog = [];
+  lastSeenAt = 0;
+  loopStartedAt = 0;
+  hintShown = false;
+  lastVideoTime = -1;
+  consecutiveErrors = 0;
+  trackingSince = 0;
+  lastValidAt = 0;
+
+  countEl.textContent = ar(1);
+  ofEl.textContent = 'من ' + ar(total);
+  setStatus('بيجهّز الكاميرا…');
+  show(screenPray);
+  // نطلع الشاشة قبل تحميل الموديل، لأن التحميل بيلجم الصفحة شوية
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+  try {
+    await ensureLandmarker();
+    setStatus('بيفتح الكاميرا…');
+    await startCamera();
+    setStatus('');
+    await keepAwake();
+    running = true;
+    loopStartedAt = performance.now();
+    hintTimer = setInterval(checkSeen, 1500);
+    logEvent('start', { total, delegate });
+    loop();
+  } catch (e) {
+    const msg = String(e && e.message || e);
+    logEvent('start-failed', { message: msg });
+    stopCamera();
+    show(screenStart);
+    if (msg === 'INSECURE') {
+      alert('الكاميرا مش مسموح بيها غير على localhost أو HTTPS.\n\nشغّل الملف على اللابتوب بأمر: python3 -m http.server 8000 وبعدين افتح http://localhost:8000');
+    } else if (/NotAllowed|Permission|denied/i.test(msg)) {
+      alert('لازم تسمح للمتصفح بالكاميرا، وبعدين تدوس الرقم تاني.');
+    } else if (/NotFound|Devices|Requested device/i.test(msg)) {
+      alert('مفيش كاميرا متاحة على الجهاز ده.');
+    } else {
+      alert('حصلت مشكلة في التشغيل: ' + msg);
+    }
+  }
+}
+
+/* ---------- أزرار ---------- */
+
+document.querySelectorAll('.choice').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    startPrayer(parseInt(btn.dataset.total, 10));
+  });
+});
+
+el('again').addEventListener('click', () => {
+  logView.classList.remove('on');
+  show(screenStart);
+});
+
+el('logBtn').addEventListener('click', () => {
+  logView.classList.toggle('on');
+});
+
+// ضغطة طويلة على شاشة الصلاة توقف وترجع للبداية (مفيش حاجة ظاهرة)
+let pressTimer = 0;
+function pressStart() {
+  pressTimer = setTimeout(() => {
+    logEvent('manual-stop');
+    stopCamera();
+    show(screenStart);
+  }, 1500);
+}
+function pressEnd() { clearTimeout(pressTimer); }
+screenPray.addEventListener('pointerdown', pressStart);
+screenPray.addEventListener('pointerup', pressEnd);
+screenPray.addEventListener('pointercancel', pressEnd);
+screenPray.addEventListener('pointerleave', pressEnd);
+</script>
+</body>
+</html>
