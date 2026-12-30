@@ -1,7 +1,7 @@
 /* عدّاد الركعات — service worker
    الهدف: التطبيق يفتح من غير نت بعد أول مرة، والموديل (MediaPipe) يتكاش بعد أول تحميل. */
 
-const VERSION = 'v1-2026-12-30';
+const VERSION = 'v2-2026-12-30';
 const SHELL_CACHE = 'rakat-shell-' + VERSION;
 const MODEL_CACHE = 'rakat-model-v1';
 
