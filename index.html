@@ -51,25 +51,23 @@
     color: var(--ink);
   }
   .hint.small { font-size: clamp(15px, 3vmin, 18px); color: var(--ink-faint); margin-top: 4px; }
-  .q {
-    font-size: clamp(20px, 4.4vmin, 28px);
-    color: var(--ink-strong);
-    margin: 34px 0 18px;
-  }
-  .choices { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
-  .choice {
-    width: clamp(88px, 26vmin, 132px);
-    height: clamp(88px, 26vmin, 132px);
-    border-radius: 22px;
-    border: 2px solid rgba(255,255,255,0.22);
-    background: #0b0b0b;
-    color: var(--ink-strong);
+  /* زرار واحد بس: دوسة واحدة والصلاة بتبدأ — مفيش سؤال قبلها */
+  .start {
+    margin-top: 38px;
+    width: clamp(200px, 62vmin, 320px);
+    min-height: clamp(88px, 15vh, 120px);
+    border-radius: 26px;
+    border: 2px solid rgba(160,255,190,0.45);
+    background: #0b120e;
+    color: #A0FFBE;
     font-family: inherit;
-    font-size: clamp(40px, 12vmin, 64px);
+    font-size: clamp(30px, 7vmin, 44px);
     line-height: 1;
     cursor: pointer;
   }
-  .choice:active { background: #161616; border-color: rgba(255,255,255,0.45); }
+  .start:active { background: #101c14; border-color: rgba(160,255,190,0.8); }
+  #resumeNote { margin-top: 16px; color: rgba(160,255,190,0.55); }
+  #resumeNote[hidden] { display: none; }
 
   /* ---------- praying ---------- */
   #screen-pray { justify-content: center; padding: 0; }
@@ -85,21 +83,43 @@
     background: radial-gradient(ellipse 70% 45% at 50% 45%,
       rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.34) 55%, rgba(0,0,0,0) 100%);
   }
-  #count, #of, #status { position: relative; z-index: 2; }
+  #readout, #status { position: relative; z-index: 2; }
   #screen-pray { justify-content: center; }
+  #readout {
+    display: flex; flex-direction: column; align-items: center;
+    transform: translateY(-2vh);
+  }
   #count {
-    font-size: min(52vh, 46vw);
+    font-size: min(44vh, 42vw);
     line-height: 0.95;
     font-weight: 400;
-    color: rgba(255,255,255,0.72);
+    color: rgba(255,255,255,0.78);
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 30px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.9);
+    transition: transform 170ms ease-out;
   }
-  #of {
-    font-size: min(9vh, 11vw);
-    color: rgba(255,255,255,0.52);
-    margin-top: 2vh;
-    text-shadow: 0 0 18px rgba(0,0,0,0.95);
+  #count.pulse { transform: scale(1.07); }
+  /* نقطتين السجدتين في الركعة اللي هو فيها */
+  #dots {
+    display: flex; gap: min(5vh, 6vw);
+    margin-top: min(3vh, 3.4vw);
+  }
+  .dot {
+    width: min(7.6vh, 9vw); height: min(7.6vh, 9vw);
+    border-radius: 50%;
+    border: max(2px, 0.45vh) solid rgba(255,255,255,0.20);
+    background: transparent;
+    transition: background 120ms linear, border-color 120ms linear, box-shadow 120ms linear;
+  }
+  .dot.on {
+    background: #A0FFBE; border-color: #A0FFBE;
+    box-shadow: 0 0 20px rgba(160,255,190,0.55);
+  }
+  #label {
+    margin-top: min(2.2vh, 2.6vw);
+    font-size: min(4.6vh, 5.4vw);
+    color: rgba(255,255,255,0.42);
+    text-shadow: 0 0 14px rgba(0,0,0,0.95);
   }
   #status {
     position: absolute;
@@ -214,27 +234,26 @@
   <section id="screen-start" class="screen on">
     <h1>عدّاد الركعات</h1>
     <p class="hint">الموبايل في أول السجادة، مسند ومايل لفوق شوية، والكاميرا في وشك.</p>
-    <p class="hint small">خلي رأسه وكتافه قدام الكاميرا.</p>
-    <p class="q">كام ركعة؟</p>
-    <div class="choices">
-      <button class="choice" type="button" data-total="2">٢</button>
-      <button class="choice" type="button" data-total="3">٣</button>
-      <button class="choice" type="button" data-total="4">٤</button>
-    </div>
+    <p class="hint small">خلي راسك وكتافك قدام الكاميرا.</p>
+    <button id="startBtn" class="start" type="button">ابدأ</button>
+    <p id="resumeNote" class="hint small" hidden></p>
   </section>
 
   <section id="screen-pray" class="screen">
     <canvas id="previewCanvas" class="preview"></canvas>
     <canvas id="markerCanvas" class="marker"></canvas>
     <div class="veil"></div>
-    <div id="count">١</div>
-    <div id="of">من ٤</div>
+    <div id="readout">
+      <div id="count">٠</div>
+      <div id="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span></div>
+      <div id="label">ركعات</div>
+    </div>
     <div id="status"></div>
   </section>
 
   <section id="screen-done" class="screen">
-    <div id="doneText">صليت ٤ ركعات</div>
-    <button id="again" class="ghost" type="button">ابدأ من جديد</button>
+    <div id="doneText">صليت ركعتين</div>
+    <button id="again" class="ghost" type="button">صلاة جديدة</button>
     <button id="logBtn" type="button">السجل</button>
     <pre id="logView"></pre>
   </section>
@@ -332,25 +351,25 @@
 
   function createCounter(options) {
     options = options || {};
-    var total = Math.max(1, Math.floor(options.total || 1));
     var cfg = mergeConfig(options.config);
 
-    var state = 'UP';           // UP | DOWN | DONE
-    var rakah = 0;              // ركعات كاملة
-    var sujuds = 0;             // إجمالي السجدات
-    var sujudInRakah = 0;       // السجدات في الركعة الحالية
+    // العدد مش محدود بعدد ركعات: بيفضل يعدّ لحد ما الصلاة تخلص.
+    // وممكن يبدأ من حالة محفوظة لو التطبيق اتقفل في نص الصلاة.
+    var state = 'UP';           // UP | DOWN
+    var rakah = Math.max(0, Math.floor(options.rakah || 0));   // ركعات كاملة
+    var sujudInRakah = options.sujudInRakah ? 1 : 0;           // ٠ أو ١
+    var sujuds = rakah * 2 + sujudInRakah;                     // إجمالي السجدات
     var baseline = null;        // عرض الكتفين في وضع القيام
     var smoothDrop = null, smoothScale = null;
     var downSince = null;
     var enterAccum = 0, exitAccum = 0;
     var lastT = null;
-    var done = false;
     var log = [];
 
     function snapshot() {
       return {
         rakah: rakah, sujuds: sujuds, sujudInRakah: sujudInRakah,
-        total: total, done: done, state: state, baseline: baseline
+        state: state, baseline: baseline
       };
     }
 
@@ -364,24 +383,16 @@
       sujuds += 1;
       sujudInRakah += 1;
       var newRakah = false;
+      // السجدة التانية في الركعة هي اللي تخلّصها: الرقم يزيد والنقطتين يفضوا
       if (sujudInRakah >= 2) { rakah += 1; sujudInRakah = 0; newRakah = true; }
-      if (rakah >= total) {
-        rakah = total;
-        done = true;
-        state = 'DONE';
-        note(t, 'done');
-      } else {
-        state = 'UP';
-        note(t, 'sujud', { newRakah: newRakah });
-      }
+      state = 'UP';
+      note(t, 'sujud', { newRakah: newRakah });
       enterAccum = 0;
       exitAccum = 0;
       downSince = null;
     }
 
     function update(cue, t) {
-      if (done) return snapshot();
-
       var dt = (lastT === null) ? 0 : Math.max(0, Math.min(500, t - lastT));
       lastT = t;
 
@@ -493,7 +504,8 @@ const screenDone = el('screen-done');
 const previewCanvas = el('previewCanvas');
 const markerCanvas = el('markerCanvas');
 const countEl = el('count');
-const ofEl = el('of');
+const dotEls = Array.prototype.slice.call(document.querySelectorAll('#dots .dot'));
+const resumeNote = el('resumeNote');
 const statusEl = el('status');
 const doneText = el('doneText');
 const logView = el('logView');
@@ -554,6 +566,7 @@ el('fatalRetry').addEventListener('click', () => {
 el('fatalBack').addEventListener('click', () => {
   hideFatal();
   stopCamera();
+  refreshStartNote();
   show(screenStart);
 });
 
@@ -745,6 +758,15 @@ document.addEventListener('visibilitychange', () => {
   if (video.paused) video.play().catch(() => {});
 });
 
+// لو التطبيق راح في الخلفية أو اتقفل في نص الصلاة، العدد محفوظ ويرجع زي ما هو
+function saveIfPraying() {
+  if (counter && running) saveSession(counter.snapshot());
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveIfPraying();
+});
+window.addEventListener('pagehide', saveIfPraying);
+
 /* ---------- صورة الكاميرا الخفيفة + علامة الراس والكتفين ---------- */
 
 const HEAD_AND_SHOULDERS = [0, 2, 5, 7, 8, 11, 12];
@@ -824,9 +846,82 @@ function drawMarker(lm, now) {
 
 /* ---------- الحلقة ---------- */
 
-function render(snap) {
-  const shown = snap.done ? snap.total : Math.min(snap.rakah + 1, snap.total);
-  countEl.textContent = ar(shown);
+/* ---------- العدد على الشاشة + حفظ الصلاة ---------- */
+
+// الرقم الكبير = الركعات اللي خلصت. النقطتين = سجدتين الركعة اللي هو فيها.
+let shownRakah = -1;
+let dotsBothUntil = 0;
+let pulseUntil = 0;
+let prevRakah = 0, prevSujud = 0;
+let lastCountAt = 0;
+
+// لو ساب التطبيق مفتوح بعد ما خلص صلاته، العدد بيرجع صفر لوحده بعد ٢٠ دقيقة:
+// أطول من أي صلاة، وأقصر من الوقت اللي بين الصلاتين.
+const IDLE_MS = 20 * 60 * 1000;
+const STORE_KEY = 'rakah-session-v1';
+const RESUME_MS = 20 * 60 * 1000;
+
+function render(snap, now) {
+  if (typeof now !== 'number') now = performance.now();
+  if (snap.rakah !== shownRakah) {
+    if (shownRakah >= 0 && snap.rakah > shownRakah) {
+      // الركعة خلصت: النقطتين بينوّروا لحظة وبعدين يفضوا، زي الجهاز بالظبط
+      dotsBothUntil = now + 340;
+      pulseUntil = now + 360;
+    }
+    shownRakah = snap.rakah;
+    countEl.textContent = ar(snap.rakah);
+  }
+  const both = now < dotsBothUntil;
+  dotEls[0].classList.toggle('on', both || snap.sujudInRakah >= 1);
+  dotEls[1].classList.toggle('on', both || snap.sujudInRakah >= 2);
+  countEl.classList.toggle('pulse', now < pulseUntil);
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || typeof s.rakah !== 'number' || typeof s.t !== 'number') return null;
+    if (s.rakah <= 0 && !s.sujudInRakah) return null;
+    if (Date.now() - s.t > RESUME_MS) { localStorage.removeItem(STORE_KEY); return null; }
+    return {
+      rakah: Math.max(0, Math.floor(s.rakah)),
+      sujudInRakah: s.sujudInRakah ? 1 : 0
+    };
+  } catch (e) { return null; }
+}
+
+function saveSession(snap) {
+  try {
+    if (!snap || (snap.rakah <= 0 && !snap.sujudInRakah)) { localStorage.removeItem(STORE_KEY); return; }
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      rakah: snap.rakah, sujudInRakah: snap.sujudInRakah, t: Date.now()
+    }));
+  } catch (e) {}
+}
+
+function clearSession() {
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+}
+
+function rakahText(n, withSujud) {
+  let t;
+  if (n === 0) t = 'ولا ركعة';
+  else if (n === 1) t = 'ركعة واحدة';
+  else if (n === 2) t = 'ركعتين';
+  else if (n <= 10) t = ar(n) + ' ركعات';
+  else t = ar(n) + ' ركعة';
+  if (withSujud) t += ' وسجدة';
+  return t;
+}
+
+function refreshStartNote() {
+  const s = loadSession();
+  if (!s) { resumeNote.hidden = true; resumeNote.textContent = ''; return; }
+  resumeNote.hidden = false;
+  resumeNote.textContent = 'فيه صلاة محفوظة: ' + rakahText(s.rakah, s.sujudInRakah);
 }
 
 // بتتنفذ كل ثانية ونص، مش جوّه حلقة الكاميرا، عشان لو الكاميرا بتغلط
@@ -885,28 +980,46 @@ function loop() {
   drawMarker(lm, now);
 
   const snap = counter.update(cue, now);
-  render(snap);
+  render(snap, now);
 
-  if (snap.done) finish(snap);
+  if (snap.rakah !== prevRakah || snap.sujudInRakah !== prevSujud) {
+    prevRakah = snap.rakah;
+    prevSujud = snap.sujudInRakah;
+    lastCountAt = now;
+    saveSession(snap);
+  } else if ((snap.rakah > 0 || snap.sujudInRakah > 0) && now - lastCountAt > IDLE_MS) {
+    // ساب التطبيق مفتوح بعد ما خلص، والوقت طال: العدد يرجع صفر لوحده
+    counter = RakahCore.createCounter(null);
+    clearSession();
+    shownRakah = -1;
+    prevRakah = 0;
+    prevSujud = 0;
+    lastCountAt = now;
+    logEvent('idle-reset', { was: snap.rakah });
+    render(counter.snapshot(), now);
+  }
 }
 
 function formatLog(snap) {
   const rows = [];
-  rows.push('summary: rakah=' + snap.rakah + ' sujuds=' + snap.sujuds + ' total=' + snap.total +
-            ' delegate=' + delegate + ' awake=' + awakeMode);
+  rows.push('summary: rakah=' + snap.rakah + ' sujudInRakah=' + snap.sujudInRakah +
+            ' sujuds=' + snap.sujuds + ' delegate=' + delegate + ' awake=' + awakeMode);
   counter.log().forEach((e) => rows.push(e.t + 'ms ' + e.type + ' r=' + e.rakah + ' s=' + e.sujuds));
   appLog.forEach((e) => rows.push(e.t + 'ms app:' + e.type + (e.message ? ' ' + e.message : '')));
   return rows.join('\n');
 }
 
-function finish(snap) {
+// نهاية الصلاة: ضغطة طويلة. العدد بيتقفل واللي بعده بيبدأ من صفر.
+function endPrayer() {
+  const snap = counter ? counter.snapshot() : { rakah: 0, sujuds: 0, sujudInRakah: 0 };
   stopCamera();
-  doneText.textContent = (snap.total === 2)
-    ? 'صليت ركعتين'
-    : 'صليت ' + ar(snap.total) + ' ركعات';
+  clearSession();
   logView.textContent = formatLog(snap);
+  doneText.textContent = (snap.rakah === 0 && !snap.sujudInRakah)
+    ? 'مفيش ركعات اتسجلت'
+    : 'صليت ' + rakahText(snap.rakah, snap.sujudInRakah);
   show(screenDone);
-  logEvent('finished');
+  logEvent('ended', { rakah: snap.rakah, sujudInRakah: snap.sujudInRakah });
 }
 
 /* ---------- بدء الصلاة ---------- */
@@ -936,8 +1049,12 @@ function explainFailure(e) {
   return ['حصلت مشكلة في التشغيل', 'حاول تاني. لو المشكلة فضلت، اقفل الصفحة وافتحها من جديد.'];
 }
 
-async function startPrayer(total) {
-  counter = RakahCore.createCounter({ total });
+async function startPrayer() {
+  const saved = loadSession();
+  counter = RakahCore.createCounter(saved);
+  prevRakah = counter.snapshot().rakah;
+  prevSujud = counter.snapshot().sujudInRakah;
+  lastCountAt = performance.now();
   appLog = [];
   lastSeenAt = 0;
   loopStartedAt = 0;
@@ -947,8 +1064,8 @@ async function startPrayer(total) {
   trackingSince = 0;
   lastValidAt = 0;
 
-  countEl.textContent = ar(1);
-  ofEl.textContent = 'من ' + ar(total);
+  shownRakah = -1;
+  render(counter.snapshot(), performance.now());
   setStatus('بيجهّز الكاميرا…');
   show(screenPray);
   // نطلع الشاشة قبل تحميل الموديل، لأن التحميل بيلجم الصفحة شوية
@@ -968,29 +1085,30 @@ async function startPrayer(total) {
     running = true;
     loopStartedAt = performance.now();
     hintTimer = setInterval(checkSeen, 1500);
-    logEvent('start', { total, delegate, awake: awakeMode });
+    logEvent('start', { rakah: counter.snapshot().rakah, delegate, awake: awakeMode });
     loop();
   } catch (e) {
     logEvent('start-failed', { message: String(e && e.message || e) });
     stopCamera();
     show(screenStart);
+    refreshStartNote();
     const [title, line] = explainFailure(e);
-    showFatal(title, line, () => startPrayer(total));
+    showFatal(title, line, () => startPrayer());
   }
 }
 
 /* ---------- أزرار ---------- */
 
-document.querySelectorAll('.choice').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    // لازم يبدأ من ضغطة الإصبع، عشان سفاري يسمح للفيديو يشتغل
-    startFallbackVideo();
-    startPrayer(parseInt(btn.dataset.total, 10));
-  });
+el('startBtn').addEventListener('click', () => {
+  // لازم يبدأ من ضغطة الإصبع، عشان سفاري يسمح للفيديو يشتغل
+  startFallbackVideo();
+  startPrayer();
 });
 
 el('again').addEventListener('click', () => {
+  clearSession();
   logView.classList.remove('on');
+  refreshStartNote();
   show(screenStart);
 });
 
@@ -998,13 +1116,12 @@ el('logBtn').addEventListener('click', () => {
   logView.classList.toggle('on');
 });
 
-// ضغطة طويلة على شاشة الصلاة توقف وترجع للبداية (مفيش حاجة ظاهرة)
+// ضغطة طويلة على شاشة الصلاة توقف وتقفل الصلاة (مفيش حاجة ظاهرة)
 let pressTimer = 0;
 function pressStart() {
   pressTimer = setTimeout(() => {
     logEvent('manual-stop');
-    stopCamera();
-    show(screenStart);
+    endPrayer();
   }, 1500);
 }
 function pressEnd() { clearTimeout(pressTimer); }
