@@ -66,7 +66,14 @@
     cursor: pointer;
   }
   .start:active { background: #101c14; border-color: rgba(160,255,190,0.8); }
-  #resumeNote { margin-top: 16px; color: rgba(160,255,190,0.55); }
+  /* متابعة صلاة محفوظة: اختيار صريح، مش الطريق الافتراضي */
+  #resumeBtn {
+    margin-top: 20px;
+    border-color: rgba(160,255,190,0.30);
+    color: rgba(160,255,190,0.80);
+  }
+  #resumeBtn[hidden] { display: none; }
+  #resumeNote { margin-top: 10px; color: rgba(160,255,190,0.55); }
   #resumeNote[hidden] { display: none; }
 
   /* ---------- praying ---------- */
@@ -131,6 +138,26 @@
     min-height: 1.4em;
     text-shadow: 0 0 16px rgba(0,0,0,0.95);
   }
+
+  /* زرار إنهاء الصلاة: ظاهر على الشاشة طول الصلاة، فوق الرقم */
+  #endBtn {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    left: 50%; transform: translateX(-50%);
+    z-index: 3;
+    font-family: inherit;
+    font-size: clamp(16px, 3.4vmin, 20px);
+    line-height: 1;
+    color: rgba(255,255,255,0.74);
+    background: rgba(0,0,0,0.42);
+    border: 2px solid rgba(255,255,255,0.26);
+    border-radius: 999px;
+    padding: 0 24px;
+    min-height: 56px;
+    cursor: pointer;
+    text-shadow: 0 0 12px rgba(0,0,0,0.9);
+  }
+  #endBtn:active { background: rgba(28,28,28,0.92); border-color: rgba(255,255,255,0.5); }
 
   /* ---------- done ---------- */
   #doneText {
@@ -236,6 +263,7 @@
     <p class="hint">الموبايل في أول السجادة، مسند ومايل لفوق شوية، والكاميرا في وشك.</p>
     <p class="hint small">خلي راسك وكتافك قدام الكاميرا.</p>
     <button id="startBtn" class="start" type="button">ابدأ</button>
+    <button id="resumeBtn" class="ghost" type="button" hidden>كمّل الصلاة المحفوظة</button>
     <p id="resumeNote" class="hint small" hidden></p>
   </section>
 
@@ -249,6 +277,7 @@
       <div id="label">ركعات</div>
     </div>
     <div id="status"></div>
+    <button id="endBtn" type="button">إنهاء الصلاة</button>
   </section>
 
   <section id="screen-done" class="screen">
@@ -471,10 +500,18 @@
     };
   }
 
+  // وضع البداية: الافتراضي دايماً صلاة جديدة من صفر.
+  // المتابعة بتحصل بس لما المستخدم يختارها بنفسه.
+  function resolveStart(saved, mode) {
+    if (mode === 'resume' && saved) return saved;
+    return null;
+  }
+
   root.RakahCore = {
     DEFAULTS: DEFAULTS,
     extractCues: extractCues,
-    createCounter: createCounter
+    createCounter: createCounter,
+    resolveStart: resolveStart
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
@@ -505,6 +542,7 @@ const previewCanvas = el('previewCanvas');
 const markerCanvas = el('markerCanvas');
 const countEl = el('count');
 const dotEls = Array.prototype.slice.call(document.querySelectorAll('#dots .dot'));
+const resumeBtn = el('resumeBtn');
 const resumeNote = el('resumeNote');
 const statusEl = el('status');
 const doneText = el('doneText');
@@ -917,11 +955,19 @@ function rakahText(n, withSujud) {
   return t;
 }
 
+// شاشة البداية: "ابدأ" بتبدأ من صفر دايماً. لو فيه صلاة محفوظة،
+// بيظهر تحتها زرار تاني واضح: "كمّل الصلاة المحفوظة" — هو اللي بيكمّل.
 function refreshStartNote() {
   const s = loadSession();
-  if (!s) { resumeNote.hidden = true; resumeNote.textContent = ''; return; }
+  if (!s) {
+    resumeBtn.hidden = true;
+    resumeNote.hidden = true;
+    resumeNote.textContent = '';
+    return;
+  }
+  resumeBtn.hidden = false;
   resumeNote.hidden = false;
-  resumeNote.textContent = 'فيه صلاة محفوظة: ' + rakahText(s.rakah, s.sujudInRakah);
+  resumeNote.textContent = 'وقفت عند ' + rakahText(s.rakah, s.sujudInRakah);
 }
 
 // بتتنفذ كل ثانية ونص، مش جوّه حلقة الكاميرا، عشان لو الكاميرا بتغلط
@@ -1009,8 +1055,9 @@ function formatLog(snap) {
   return rows.join('\n');
 }
 
-// نهاية الصلاة: ضغطة طويلة. العدد بيتقفل واللي بعده بيبدأ من صفر.
+// نهاية الصلاة: الزرار اللي فوق، أو ضغطة طويلة على الشاشة. العدد بيتقفل واللي بعده بيبدأ من صفر.
 function endPrayer() {
+  if (!screenPray.classList.contains('on')) return; // مقفولة خلاص، مفيش تكرار
   const snap = counter ? counter.snapshot() : { rakah: 0, sujuds: 0, sujudInRakah: 0 };
   stopCamera();
   clearSession();
@@ -1049,9 +1096,12 @@ function explainFailure(e) {
   return ['حصلت مشكلة في التشغيل', 'حاول تاني. لو المشكلة فضلت، اقفل الصفحة وافتحها من جديد.'];
 }
 
-async function startPrayer() {
+// mode: 'fresh' (الافتراضي) يبدأ من صفر، 'resume' يكمّل من الصلاة المحفوظة
+async function startPrayer(mode) {
   const saved = loadSession();
-  counter = RakahCore.createCounter(saved);
+  const from = RakahCore.resolveStart(saved, mode);
+  if (!from) clearSession();
+  counter = RakahCore.createCounter(from);
   prevRakah = counter.snapshot().rakah;
   prevSujud = counter.snapshot().sujudInRakah;
   lastCountAt = performance.now();
@@ -1093,7 +1143,7 @@ async function startPrayer() {
     show(screenStart);
     refreshStartNote();
     const [title, line] = explainFailure(e);
-    showFatal(title, line, () => startPrayer());
+    showFatal(title, line, () => startPrayer(mode));
   }
 }
 
@@ -1102,7 +1152,13 @@ async function startPrayer() {
 el('startBtn').addEventListener('click', () => {
   // لازم يبدأ من ضغطة الإصبع، عشان سفاري يسمح للفيديو يشتغل
   startFallbackVideo();
-  startPrayer();
+  startPrayer('fresh');
+});
+
+// كمّل الصلاة المحفوظة — اختياري وظاهر بس لما يكون فيه صلاة محفوظة
+el('resumeBtn').addEventListener('click', () => {
+  startFallbackVideo();
+  startPrayer('resume');
 });
 
 el('again').addEventListener('click', () => {
@@ -1116,7 +1172,15 @@ el('logBtn').addEventListener('click', () => {
   logView.classList.toggle('on');
 });
 
-// ضغطة طويلة على شاشة الصلاة توقف وتقفل الصلاة (مفيش حاجة ظاهرة)
+// زرار إنهاء الصلاة الظاهر على الشاشة
+el('endBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+el('endBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  logEvent('end-button');
+  endPrayer();
+});
+
+// والضغطة الطويلة القديمة لسه شغالة زي ما هي
 let pressTimer = 0;
 function pressStart() {
   pressTimer = setTimeout(() => {
@@ -1129,6 +1193,9 @@ screenPray.addEventListener('pointerdown', pressStart);
 screenPray.addEventListener('pointerup', pressEnd);
 screenPray.addEventListener('pointercancel', pressEnd);
 screenPray.addEventListener('pointerleave', pressEnd);
+
+// أول ما الصفحة تفتح: لو فيه صلاة محفوظة، الزرار بتاعها يبان على طول
+refreshStartNote();
 </script>
 
 <!-- تسجيل الـservice worker: يخلّي التطبيق يفتح من غير نت بعد أول مرة -->

@@ -1,7 +1,7 @@
 /* عدّاد الركعات — service worker
    الهدف: التطبيق يفتح من غير نت بعد أول مرة، والموديل (MediaPipe) يتكاش بعد أول تحميل. */
 
-const VERSION = 'v3-2026-12-30';
+const VERSION = 'v4-2026-12-31';
 const SHELL_CACHE = 'rakat-shell-' + VERSION;
 const MODEL_CACHE = 'rakat-model-v1';
 
@@ -35,9 +35,15 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// الموديل والـwasm بييجوا من CDN خارجي — بنكاشهم أول ما يتحمّلوا
+// الموديل والـwasm بييجوا من خارج الموقع — بنكاشهم أول ما يتحمّلوا.
+// مهم: ملف الموديل نفسه (pose_landmarker_lite.task) بييجي من
+// storage.googleapis.com/mediapipe-models/... مش من jsdelivr.
+// من غير الشرط التاني ده الموديل ما بيتكاشش خالص، والتطبيق بيفتح من غير نت
+// وبعدين يموت على "الموديل مش بيتحمّل".
 function isModelAsset(url) {
-  return url.hostname === 'cdn.jsdelivr.net' && url.pathname.indexOf('/npm/@mediapipe/') !== -1;
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.indexOf('/npm/@mediapipe/') !== -1) return true;
+  if (url.hostname === 'storage.googleapis.com' && url.pathname.indexOf('/mediapipe-models/') !== -1) return true;
+  return false;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -92,7 +98,8 @@ self.addEventListener('fetch', (event) => {
       if (hit) return hit;
       try {
         const fresh = await fetch(request);
-        if (fresh && (fresh.ok || fresh.type === 'opaque')) {
+        // بنكاش الرد الكامل بس (مش 206 ولا نص ملف)، وإلا الـcache.put بيرفض
+        if (fresh && ((fresh.ok && fresh.status === 200) || fresh.type === 'opaque')) {
           cache.put(url.href, fresh.clone());
         }
         return fresh;

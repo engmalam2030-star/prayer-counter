@@ -246,3 +246,60 @@ test('السجل بيسجّل خلاص الركعة', () => {
 test('العتبات الافتراضية موجودة وكلها أرقام', () => {
   for (const k of Object.keys(DEFAULTS)) assert.equal(typeof DEFAULTS[k], 'number', k);
 });
+
+// ---------- كاش الموديل (sw.js) ----------
+
+// القاعدة نفسها بتتقرا من sw.js، زي منطق العدّ بالظبط: مفيش نسخة تانية.
+const sw = readFileSync(join(here, '..', 'sw.js'), 'utf8');
+const fnSrc = sw.match(/function isModelAsset\(url\) \{[\s\S]*?\n\}/);
+assert.ok(fnSrc, 'isModelAsset مش موجودة في sw.js');
+const isModelAsset = vm.runInNewContext(fnSrc[0] + '; isModelAsset', {});
+
+test('كاش الموديل: رابط الموديل الحقيقي اللي في index.html بيتكاش', () => {
+  const m = html.match(/const MODEL = '([^']+)'/);
+  assert.ok(m, 'ثابت MODEL مش موجود في index.html');
+  assert.equal(isModelAsset(new URL(m[1])), true, m[1]);
+});
+
+test('كاش الموديل: wasm بتاع MediaPipe من jsdelivr بيتكاش', () => {
+  assert.equal(isModelAsset(new URL('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_internal.js')), true);
+  assert.equal(isModelAsset(new URL('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs')), true);
+});
+
+test('كاش الموديل: ملفات تانية ما بتتكاشش', () => {
+  assert.equal(isModelAsset(new URL('https://storage.googleapis.com/other-bucket/file.bin')), false);
+  assert.equal(isModelAsset(new URL('https://cdn.jsdelivr.net/npm/lodash/index.js')), false);
+  assert.equal(isModelAsset(new URL('https://example.com/mediapipe-models/x.task')), false);
+  assert.equal(isModelAsset(new URL('https://engmalam2030-star.github.io/prayer-counter/index.html')), false);
+});
+
+test('كاش الموديل: نسخة الـservice worker اتغيّرت', () => {
+  const v = sw.match(/const VERSION = '([^']+)'/);
+  assert.ok(v, 'VERSION مش موجود في sw.js');
+  assert.notEqual(v[1], 'v3-2026-12-30');
+});
+
+// ---------- بداية الصلاة: جديد افتراضياً، متابعة باختيار صريح ----------
+
+const { resolveStart } = sandbox.RakahCore;
+const SAVED = { rakah: 2, sujudInRakah: 1 };
+
+test('البداية الافتراضية صلاة جديدة من صفر (مش متابعة صامتة)', () => {
+  assert.equal(resolveStart(SAVED, 'fresh'), null);
+  assert.equal(resolveStart(SAVED, undefined), null);
+  assert.equal(resolveStart(SAVED, ''), null);
+});
+
+test('المتابعة بتحصل بس لما المستخدم يختارها', () => {
+  assert.deepEqual(resolveStart(SAVED, 'resume'), SAVED);
+  assert.equal(resolveStart(null, 'resume'), null, 'مفيش محفوظ → صفر، مش خطأ');
+});
+
+test('شاشة الصلاة فيها زرار إنهاء ظاهر + شاشة البداية فيها زرار المتابعة', () => {
+  const pray = html.match(/<section id="screen-pray"[\s\S]*?<\/section>/);
+  assert.ok(pray, 'screen-pray مش موجودة');
+  assert.ok(/<button id="endBtn"[^>]*>إنهاء الصلاة<\/button>/.test(pray[0]), 'زرار إنهاء الصلاة مش جوه شاشة الصلاة');
+  const start = html.match(/<section id="screen-start"[\s\S]*?<\/section>/);
+  assert.ok(start, 'screen-start مش موجودة');
+  assert.ok(/<button id="resumeBtn"[^>]*hidden/.test(start[0]), 'زرار المتابعة لازم يبدأ مخفي');
+});
